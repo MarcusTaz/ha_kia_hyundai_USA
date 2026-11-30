@@ -459,6 +459,42 @@ class VehicleCoordinator(DataUpdateCoordinator):
         )
 
     @property
+    def tire_front_left_on(self) -> bool:
+        """Return if the front left tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.frontLeft",
+            bool
+        )
+
+    @property
+    def tire_front_right_on(self) -> bool:
+        """Return if the front right tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.frontRight",
+            bool
+        )
+
+    @property
+    def tire_rear_left_on(self) -> bool:
+        """Return if the rear left tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.rearLeft",
+            bool
+        )
+
+    @property
+    def tire_rear_right_on(self) -> bool:
+        """Return if the rear right tire pressure warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.rearRight",
+            bool
+        )
+
+    @property
     def low_fuel_light_on(self) -> bool:
         """Return if low fuel light is on."""
         return safely_get_json_value(

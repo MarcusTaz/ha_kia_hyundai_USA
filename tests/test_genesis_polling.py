@@ -77,6 +77,7 @@ class _JsonResponse:
 def _vehicle_status(
     location: dict | None = None,
     date_time: str = "2026-11-20T12:00:00Z",
+    tire_lamps: dict | None = None,
 ) -> dict:
     status = {
         "airCtrlOn": False,
@@ -91,6 +92,8 @@ def _vehicle_status(
     }
     if location is not None:
         status["vehicleLocation"] = location
+    if tire_lamps is not None:
+        status["tirePressureLamp"] = tire_lamps
     return {"vehicleStatus": status}
 
 
@@ -384,6 +387,46 @@ class GenesisPollingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(status_calls), 3)
         self.assertEqual(_mileage(second), "10")
         self.assertEqual(_mileage(third), "10")
+
+class GenesisTirePressureTests(unittest.IsolatedAsyncioTestCase):
+    async def _status(self, tire_lamps: dict | None) -> dict:
+        api = _ready_api()
+
+        async def fake_get(url, headers=None):
+            if url.endswith("rcs/rvs/vehicleStatus"):
+                return _JsonResponse(_vehicle_status(tire_lamps=tire_lamps))
+            return _JsonResponse(_enrollment())
+
+        api._get_request_with_logging_and_errors_raised = fake_get
+        data = await api.get_cached_vehicle_status("reg1")
+        return data["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]
+
+    async def test_warning_lamps_are_passed_through(self):
+        status = await self._status({
+            "tirePressureWarningLampAll": 1,
+            "tirePressureWarningLampFrontLeft": 0,
+            "tirePressureWarningLampFrontRight": 0,
+            "tirePressureWarningLampRearLeft": 1,
+            "tirePressureWarningLampRearRight": 0,
+        })
+
+        self.assertEqual(status["tirePressure"], {
+            "all": 1,
+            "frontLeft": 0,
+            "frontRight": 0,
+            "rearLeft": 1,
+            "rearRight": 0,
+        })
+
+    async def test_only_reported_lamps_are_included(self):
+        status = await self._status({"tirePressureWarningLampAll": 0})
+
+        self.assertEqual(status["tirePressure"], {"all": 0})
+
+    async def test_no_tire_data_when_the_car_does_not_report_lamps(self):
+        status = await self._status(None)
+
+        self.assertNotIn("tirePressure", status)
 
 
 if __name__ == "__main__":

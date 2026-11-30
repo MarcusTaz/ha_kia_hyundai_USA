@@ -29,3 +29,27 @@ def clean_dictionary_for_logging(dictionary: dict[str, any]) -> dict[str, any]:
             mutable_dictionary[key] = new_array
 
     return mutable_dictionary
+
+
+def tire_pressure_from_bluelink_lamps(vehicle_status: dict) -> dict | None:
+    """Turn the BlueLink tirePressureLamp block into the Kia tirePressure shape.
+
+    Hyundai and Genesis report the warning lamps as 0/1 under
+    tirePressureLamp. Returns None when the car does not report them, so no
+    tire entities are created for it.
+    """
+    lamps = vehicle_status.get("tirePressureLamp")
+    if not isinstance(lamps, dict):
+        return None
+    wheels = {
+        "all": "tirePressureWarningLampAll",
+        "frontLeft": "tirePressureWarningLampFrontLeft",
+        "frontRight": "tirePressureWarningLampFrontRight",
+        "rearLeft": "tirePressureWarningLampRearLeft",
+        "rearRight": "tirePressureWarningLampRearRight",
+    }
+    return {
+        wheel: 1 if lamps[lamp] else 0
+        for wheel, lamp in wheels.items()
+        if lamps.get(lamp) is not None
+    } or None
