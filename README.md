@@ -9,10 +9,9 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.8 - Genesis odometer updates + PIN privacy fix
+### v3.3.9 - Hyundai and Genesis tire pressure warnings
 
-- Genesis: the odometer now updates after a drive instead of only when Home Assistant restarts (fixes #48). Thanks @CoreyJ87.
-- Privacy: the PIN, device id and refresh token are now redacted in the diagnostics download, and login tokens are masked in debug logs. Thanks @CoreyJ87.
+- Hyundai and Genesis: tire pressure warning sensors are now created, an overall one plus one per wheel. These are on/off low-pressure warning lights, not PSI readings (closes #21). Thanks @CoreyJ87.
 
 ## Requirements
 
