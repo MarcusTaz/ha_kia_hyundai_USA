@@ -27,6 +27,7 @@ from .const import (
     GENESIS_API_URL_BASE,
     SeatSettings,
 )
+from .util import tire_pressure_from_bluelink_lamps
 from .util_http import request_with_logging_bluelink
 
 _LOGGER = logging.getLogger(__name__)
@@ -719,6 +720,10 @@ class UsGenesis:
                 },
             },
         }
+
+        tire_pressure = tire_pressure_from_bluelink_lamps(vehicle_status)
+        if tire_pressure is not None:
+            transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]["tirePressure"] = tire_pressure
 
         # Add EV-specific data if applicable
         if vehicle.get("evStatus") == "E":
