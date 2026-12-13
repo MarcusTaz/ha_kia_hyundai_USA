@@ -9,6 +9,7 @@ pytest.importorskip("pytest_homeassistant_custom_component")
 from homeassistant.core import State
 from pytest_homeassistant_custom_component.common import (
     MockEntityPlatform,
+    mock_restore_cache,
     mock_restore_cache_with_extra_data,
 )
 
@@ -55,6 +56,29 @@ async def test_tire_pressure_restores_psi_on_a_metric_system(hass):
     state = hass.states.get(TIRE_ENTITY)
     assert state.attributes["unit_of_measurement"] == "kPa"
     assert float(state.state) == pytest.approx(268.9, abs=0.1)
+
+
+@pytest.mark.parametrize("api_class", [UsKia, UsHyundai, UsGenesis])
+@pytest.mark.parametrize("reported", [None, 0])
+async def test_odometer_restores_miles_on_a_metric_system(hass, api_class, reported):
+    mock_restore_cache_with_extra_data(hass, [(
+        State("sensor.car_odometer", "6535.5", {"unit_of_measurement": "km"}),
+        {"native_value": 4061, "native_unit_of_measurement": "mi"},
+    )])
+
+    await _add_sensor(hass, "odometer_value", reported, api_class)
+
+    state = hass.states.get("sensor.car_odometer")
+    assert state.attributes["unit_of_measurement"] == "km"
+    assert float(state.state) == pytest.approx(6535.5, abs=0.1)
+
+
+async def test_state_saved_before_native_values_were_stored_is_restored(hass):
+    mock_restore_cache(hass, [State("sensor.car_ev_battery", "78")])
+
+    await _add_sensor(hass, "ev_battery_level", None)
+
+    assert hass.states.get("sensor.car_ev_battery").state == "78"
 
 
 async def test_tire_pressure_without_saved_data_is_unavailable(hass):

@@ -320,12 +320,13 @@ class InstrumentSensor(VehicleCoordinatorBaseEntity, RestoreSensor):
     async def async_internal_added_to_hass(self) -> None:
         """Call when the button is added to hass."""
         await super().async_internal_added_to_hass()
-        if self.entity_description.device_class == SensorDeviceClass.PRESSURE:
-            # The saved state is in the display unit (kPa on metric systems), not PSI.
+        if self.entity_description.preserve_state:
+            # The saved state is in the display unit (e.g. km), so restore the native value.
             data = await self.async_get_last_sensor_data()
             if data is not None:
                 self.__set_state(data.native_value)
-        elif self.entity_description.preserve_state:
+                return
+            # Saved by a version that did not store native values.
             state = await self.async_get_last_state()
             if state is not None and state.state not in (STATE_UNAVAILABLE, None):
                 self.__set_state(state.state)
