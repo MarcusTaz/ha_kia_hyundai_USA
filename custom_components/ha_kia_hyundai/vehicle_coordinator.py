@@ -189,6 +189,11 @@ class VehicleCoordinator(DataUpdateCoordinator):
         return ev_status is not None
 
     @property
+    def is_bluelink(self) -> bool:
+        """Return if the vehicle uses the BlueLink API (Hyundai or Genesis)."""
+        return isinstance(self.api_connection, (UsHyundai, UsGenesis))
+
+    @property
     def is_phev(self) -> bool:
         """Return True if this is a plug-in hybrid (has both EV battery and fuel)."""
         return safely_get_json_value(
@@ -492,6 +497,139 @@ class VehicleCoordinator(DataUpdateCoordinator):
             self.data,
             "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressure.rearRight",
             bool
+        )
+
+    @property
+    def has_tire_pressure_readings(self) -> bool:
+        """Return if the car reports per-wheel tire pressure readings."""
+        return isinstance(
+            safely_get_json_value(self.data, "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressurePsi"), dict
+        )
+
+    @property
+    def tire_pressure_front_left_psi(self) -> float | None:
+        """Return the front left tire pressure reading in PSI."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressurePsi.frontLeft",
+            float
+        )
+
+    @property
+    def tire_pressure_front_right_psi(self) -> float | None:
+        """Return the front right tire pressure reading in PSI."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressurePsi.frontRight",
+            float
+        )
+
+    @property
+    def tire_pressure_rear_left_psi(self) -> float | None:
+        """Return the rear left tire pressure reading in PSI."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressurePsi.rearLeft",
+            float
+        )
+
+    @property
+    def tire_pressure_rear_right_psi(self) -> float | None:
+        """Return the rear right tire pressure reading in PSI."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.tirePressurePsi.rearRight",
+            float
+        )
+
+    @property
+    def window_front_left_open(self) -> bool | None:
+        """Return if the front left window is open or vented."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.windowsOpen.frontLeft",
+            bool
+        )
+
+    @property
+    def window_front_right_open(self) -> bool | None:
+        """Return if the front right window is open or vented."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.windowsOpen.frontRight",
+            bool
+        )
+
+    @property
+    def window_back_left_open(self) -> bool | None:
+        """Return if the back left window is open or vented."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.windowsOpen.backLeft",
+            bool
+        )
+
+    @property
+    def window_back_right_open(self) -> bool | None:
+        """Return if the back right window is open or vented."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.windowsOpen.backRight",
+            bool
+        )
+
+    @property
+    def washer_fluid_low(self) -> bool | None:
+        """Return if washer fluid is low."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.washerFluidLow",
+            bool
+        )
+
+    @property
+    def brake_fluid_warning_on(self) -> bool | None:
+        """Return if the brake fluid warning is on."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.brakeFluidWarning",
+            bool
+        )
+
+    @property
+    def smart_key_battery_low(self) -> bool | None:
+        """Return if the smart key battery is low."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.smartKeyBatteryLow",
+            bool
+        )
+
+    @property
+    def ev_estimated_fast_charge_duration(self) -> int | None:
+        """Return the estimated DC fast charge time to the target, in minutes."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.estimatedChargeMinutes.fast",
+            int
+        )
+
+    @property
+    def ev_estimated_portable_charge_duration(self) -> int | None:
+        """Return the estimated portable (Level 1) charge time to the target, in minutes."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.estimatedChargeMinutes.portable",
+            int
+        )
+
+    @property
+    def ev_estimated_station_charge_duration(self) -> int | None:
+        """Return the estimated station (Level 2) charge time to the target, in minutes."""
+        return safely_get_json_value(
+            self.data,
+            "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.estimatedChargeMinutes.station",
+            int
         )
 
     @property
