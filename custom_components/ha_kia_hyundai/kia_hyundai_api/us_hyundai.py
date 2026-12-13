@@ -27,6 +27,7 @@ from aiohttp import ClientSession, ClientResponse
 from .errors import AuthError, PINLockedError
 from .const import (
     BLUELINK_ACTION_TIMEOUT,
+    BLUELINK_SEAT_CODES,
     HYUNDAI_API_URL_HOST,
     HYUNDAI_LOGIN_API_BASE,
     HYUNDAI_API_URL_BASE,
@@ -56,6 +57,10 @@ def _parse_supported_levels(supported_levels_str: str) -> dict:
     # Parse and sort the levels
     levels = sorted([int(x.strip()) for x in supported_levels_str.split(",") if x.strip()])
     _LOGGER.debug("Parsed supportedLevels: %s", levels)
+
+    # A seat that only heats or only cools lists a subset of the usual codes.
+    if set(levels) <= set(BLUELINK_SEAT_CODES.values()):
+        return BLUELINK_SEAT_CODES
 
     if len(levels) < 7:
         # Not enough levels for full heat+cool, use simple mapping
@@ -532,7 +537,8 @@ class UsHyundai:
             # Parse supported levels from API
             levels_str = seat.get("supportedLevels", "")
             levels_list = [x.strip() for x in levels_str.split(",") if x.strip()]
-            heat_vent_step = len(levels_list) if levels_list else 0
+            # Levels per mode: leave out Off, and split the rest if the seat heats and cools
+            heat_vent_step = (len(levels_list) - 1) // (2 if heat_vent_type == 3 else 1) if levels_list else 0
             seat_config_map[location_id] = {"heatVentType": heat_vent_type, "heatVentStep": heat_vent_step}
 
             # Parse and cache the seat level mapping from first seat with levels

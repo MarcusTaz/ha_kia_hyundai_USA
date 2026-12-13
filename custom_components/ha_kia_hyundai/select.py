@@ -172,10 +172,7 @@ class SeatSelect(VehicleCoordinatorBaseEntity, SelectEntity, RestoreEntity):
         """Restore previous state when added to Hass."""
         await super().async_added_to_hass()
         previous_state = await self.async_get_last_state()
-        if previous_state is not None and previous_state.state not in (
-            STATE_UNKNOWN,
-            STATE_UNAVAILABLE,
-        ):
+        if previous_state is not None and previous_state.state in self.options:
             self._attr_current_option = previous_state.state
         else:
             self._attr_current_option = self.entity_description.value_fn(

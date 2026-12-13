@@ -47,3 +47,15 @@ class SeatSettings(Enum):
     CoolHigh = 3
     CoolMedium = 2
     CoolLow = 1
+
+
+# SeatSettings value -> seat code in BlueLink climate commands
+BLUELINK_SEAT_CODES = {
+    0: 2,  # Off
+    1: 3,  # CoolLow
+    2: 4,  # CoolMedium
+    3: 5,  # CoolHigh
+    4: 6,  # HeatLow
+    5: 7,  # HeatMedium
+    6: 8,  # HeatHigh
+}
