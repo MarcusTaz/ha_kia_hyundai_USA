@@ -22,6 +22,7 @@ from aiohttp import ClientError, ClientSession, ClientResponse
 
 from .errors import AuthError, HATARemoteVehicleStatusError, PINLockedError
 from .const import (
+    BLUELINK_ACTION_TIMEOUT,
     GENESIS_API_URL_HOST,
     GENESIS_LOGIN_API_BASE,
     GENESIS_API_URL_BASE,
@@ -336,6 +337,7 @@ class UsGenesis:
         self.last_action = {
             "name": name,
             "id": transaction_id,
+            "started": time.monotonic(),
         }
 
     @request_with_logging_bluelink
@@ -981,7 +983,9 @@ class UsGenesis:
         if self.last_action is None:
             return True
 
-        action_id = self.last_action.get("id")
+        # Another vehicle on the account can clear last_action while we wait.
+        action = self.last_action
+        action_id = action.get("id")
         if not action_id:
             self.last_action = None
             return True
@@ -995,7 +999,7 @@ class UsGenesis:
 
         url = GENESIS_API_URL_BASE + "rmt/getRunningStatus"
         try:
-            response = await self._post_request_with_logging_and_errors_raised(
+            response = await self._get_request_with_logging_and_errors_raised(
                 url=url,
                 headers=headers,
             )
@@ -1020,7 +1024,13 @@ class UsGenesis:
         status = str(response_json.get("status", "")).upper()
         _LOGGER.debug("Genesis action status for %s: %s", action_id, status)
         if status == "PENDING":
-            return False
+            if time.monotonic() - action["started"] < BLUELINK_ACTION_TIMEOUT:
+                return False
+            _LOGGER.warning(
+                "Genesis command %s is still pending after %s seconds; no longer waiting for it",
+                action["name"],
+                BLUELINK_ACTION_TIMEOUT,
+            )
 
         self.last_action = None
         return True

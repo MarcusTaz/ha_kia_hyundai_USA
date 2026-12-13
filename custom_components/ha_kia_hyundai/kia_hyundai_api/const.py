@@ -33,6 +33,9 @@ GENESIS_API_URL_HOST = "api.telematics.hyundaiusa.com"
 GENESIS_LOGIN_API_BASE = "https://" + GENESIS_API_URL_HOST + "/v2/ac/"
 GENESIS_API_URL_BASE = "https://" + GENESIS_API_URL_HOST + "/ac/v2/"
 
+# Seconds to wait for a BlueLink command before refreshing anyway
+BLUELINK_ACTION_TIMEOUT = 120
+
 
 class SeatSettings(Enum):
     """Class to hold seat settings."""

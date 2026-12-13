@@ -26,6 +26,7 @@ from aiohttp import ClientSession, ClientResponse
 
 from .errors import AuthError, PINLockedError
 from .const import (
+    BLUELINK_ACTION_TIMEOUT,
     HYUNDAI_API_URL_HOST,
     HYUNDAI_LOGIN_API_BASE,
     HYUNDAI_API_URL_BASE,
@@ -351,6 +352,7 @@ class UsHyundai:
         self.last_action = {
             "name": name,
             "id": transaction_id,
+            "started": time.monotonic(),
         }
 
     async def login(self):
@@ -911,7 +913,9 @@ class UsHyundai:
         if self.last_action is None:
             return True
 
-        action_id = self.last_action.get("id")
+        # Another vehicle on the account can clear last_action while we wait.
+        action = self.last_action
+        action_id = action.get("id")
         if not action_id:
             self.last_action = None
             return True
@@ -925,7 +929,7 @@ class UsHyundai:
 
         url = HYUNDAI_API_URL_BASE + "rmt/getRunningStatus"
         try:
-            response = await self._post_request_with_logging_and_errors_raised(
+            response = await self._get_request_with_logging_and_errors_raised(
                 url=url,
                 headers=headers,
             )
@@ -950,7 +954,13 @@ class UsHyundai:
         status = str(response_json.get("status", "")).upper()
         _LOGGER.debug("Hyundai action status for %s: %s", action_id, status)
         if status == "PENDING":
-            return False
+            if time.monotonic() - action["started"] < BLUELINK_ACTION_TIMEOUT:
+                return False
+            _LOGGER.warning(
+                "Hyundai command %s is still pending after %s seconds; no longer waiting for it",
+                action["name"],
+                BLUELINK_ACTION_TIMEOUT,
+            )
 
         self.last_action = None
         return True
