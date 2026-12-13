@@ -28,7 +28,7 @@ from .const import (
     GENESIS_API_URL_BASE,
     SeatSettings,
 )
-from .util import tire_pressure_from_bluelink_lamps
+from .util import seat_status_from_bluelink, tire_pressure_from_bluelink_lamps
 from .util_http import request_with_logging_bluelink
 
 _LOGGER = logging.getLogger(__name__)
@@ -693,6 +693,7 @@ class UsGenesis:
                                 "sideMirror": 1 if vehicle_status.get("sideMirrorHeat") else 0,
                                 "rearWindow": 1 if vehicle_status.get("sideBackWindowHeat") else 0,
                             },
+                            "heatVentSeat": seat_status_from_bluelink(vehicle_status),
                         },
                         "engine": vehicle_status.get("engine", False),
                         "doorLock": vehicle_status.get("doorLock", True),
