@@ -9,9 +9,9 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.9 - Hyundai and Genesis tire pressure warnings
+### v3.3.10 - Hyundai and Genesis command status checks
 
-- Hyundai and Genesis: tire pressure warning sensors are now created, an overall one plus one per wheel. These are on/off low-pressure warning lights, not PSI readings (closes #21). Thanks @CoreyJ87.
+- Hyundai and Genesis: after a command such as lock or a charge limit change, refreshes wait for the car to finish. Status checks were failing with HTTP 405 and treated as already done. Waiting stops after 2 minutes so a stuck command cannot block updates. Kia is unaffected. Thanks @brettmiller (#59).
 
 ## Requirements
 
