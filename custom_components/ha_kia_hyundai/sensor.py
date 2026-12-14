@@ -105,7 +105,7 @@ SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
     ),
     KiaSensorEntityDescription(
         key="ev_estimated_fast_charge_duration",
-        name="Estimated Fast Charge Duration",
+        name="Estimated DC Fast Charge Duration",
         device_class=SensorDeviceClass.DURATION,
         icon="mdi:ev-station",
         native_unit_of_measurement=UnitOfTime.MINUTES,
@@ -115,7 +115,7 @@ SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
     ),
     KiaSensorEntityDescription(
         key="ev_estimated_portable_charge_duration",
-        name="Estimated Portable Charge Duration",
+        name="Estimated Level 1 Charge Duration",
         device_class=SensorDeviceClass.DURATION,
         icon="mdi:ev-plug-type1",
         native_unit_of_measurement=UnitOfTime.MINUTES,
@@ -125,7 +125,7 @@ SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
     ),
     KiaSensorEntityDescription(
         key="ev_estimated_station_charge_duration",
-        name="Estimated Station Charge Duration",
+        name="Estimated Level 2 Charge Duration",
         device_class=SensorDeviceClass.DURATION,
         icon="mdi:ev-station",
         native_unit_of_measurement=UnitOfTime.MINUTES,
