@@ -9,9 +9,10 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.10 - Hyundai and Genesis command status checks
+### v3.3.11 - Hyundai and Genesis sensors and heated seats
 
-- Hyundai and Genesis: after a command such as lock or a charge limit change, refreshes wait for the car to finish. Status checks were failing with HTTP 405 and treated as already done. Waiting stops after 2 minutes so a stuck command cannot block updates. Kia is unaffected. Thanks @brettmiller (#59).
+- Hyundai and Genesis: tire pressure PSI per wheel (alongside the warning lights), window open/closed, washer fluid low, brake fluid warning, smart key battery low, and estimated DC fast, Level 1, and Level 2 charge times. These use data already in the status response. Estimated Current Charge Duration and Battery Preconditioning are created again. Window sensors from #23 are included. Odometer, range, and 12V sensors that keep their last value were converted twice after a restart when shown in a non-native unit such as km; that restart fix applies to every brand, including Kia. Thanks @brettmiller (#58).
+- Hyundai and Genesis: choosing a heat level no longer sends off to the car, and seat sensors show the selected level. Two-level seats no longer offer Medium. Kia seat commands are unchanged. Thanks @brettmiller (#61).
 
 ## Requirements
 
