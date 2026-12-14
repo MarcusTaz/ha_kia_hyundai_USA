@@ -23,6 +23,7 @@ from aiohttp import ClientError, ClientSession, ClientResponse
 from .errors import AuthError, HATARemoteVehicleStatusError, PINLockedError
 from .const import (
     BLUELINK_ACTION_TIMEOUT,
+    BLUELINK_SEAT_CODES,
     GENESIS_API_URL_HOST,
     GENESIS_LOGIN_API_BASE,
     GENESIS_API_URL_BASE,
@@ -31,6 +32,7 @@ from .const import (
 from .util import (
     ev_status_from_bluelink,
     extra_status_from_bluelink,
+    seat_status_from_bluelink,
     tire_pressure_from_bluelink_lamps,
 )
 from .util_http import request_with_logging_bluelink
@@ -56,6 +58,10 @@ def _parse_supported_levels(supported_levels_str: str) -> dict:
     # Parse and sort the levels
     levels = sorted([int(x.strip()) for x in supported_levels_str.split(",") if x.strip()])
     _LOGGER.debug("Parsed supportedLevels: %s", levels)
+
+    # A seat that only heats or only cools lists a subset of the usual codes.
+    if set(levels) <= set(BLUELINK_SEAT_CODES.values()):
+        return BLUELINK_SEAT_CODES
 
     if len(levels) < 7:
         # Not enough levels for full heat+cool, use simple mapping
@@ -608,7 +614,8 @@ class UsGenesis:
             # Parse supported levels from API
             levels_str = seat.get("supportedLevels", "")
             levels_list = [x.strip() for x in levels_str.split(",") if x.strip()]
-            heat_vent_step = len(levels_list) if levels_list else 0
+            # Levels per mode: leave out Off, and split the rest if the seat heats and cools
+            heat_vent_step = (len(levels_list) - 1) // (2 if heat_vent_type == 3 else 1) if levels_list else 0
             seat_config_map[location_id] = {"heatVentType": heat_vent_type, "heatVentStep": heat_vent_step}
 
             # Parse and cache the seat level mapping from first seat with levels
@@ -697,6 +704,7 @@ class UsGenesis:
                                 "sideMirror": 1 if vehicle_status.get("sideMirrorHeat") else 0,
                                 "rearWindow": 1 if vehicle_status.get("sideBackWindowHeat") else 0,
                             },
+                            "heatVentSeat": seat_status_from_bluelink(vehicle_status),
                         },
                         "engine": vehicle_status.get("engine", False),
                         "doorLock": vehicle_status.get("doorLock", True),

@@ -31,6 +31,43 @@ def clean_dictionary_for_logging(dictionary: dict[str, any]) -> dict[str, any]:
     return mutable_dictionary
 
 
+# BlueLink seat code -> Kia (heatVentType, heatVentLevel)
+BLUELINK_SEAT_STATES = {
+    0: (0, 1),  # off
+    2: (0, 1),  # off
+    3: (2, 2),  # low cool
+    4: (2, 3),  # medium cool
+    5: (2, 4),  # high cool
+    6: (1, 2),  # low heat
+    7: (1, 3),  # medium heat
+    8: (1, 4),  # high heat
+}
+
+
+def seat_status_from_bluelink(vehicle_status: dict) -> dict:
+    """Turn the BlueLink seatHeaterVentInfo block into the Kia heatVentSeat shape.
+
+    Seats the car does not report are left out. An unknown code becomes
+    (None, None), so the seat shows as unavailable rather than off.
+    """
+    seats = vehicle_status.get("seatHeaterVentInfo")
+    if not isinstance(seats, dict):
+        return {}
+    keys = {
+        "driverSeat": "drvSeatHeatState",
+        "passengerSeat": "astSeatHeatState",
+        "rearLeftSeat": "rlSeatHeatState",
+        "rearRightSeat": "rrSeatHeatState",
+    }
+    status = {}
+    for seat, key in keys.items():
+        if seats.get(key) is None:
+            continue
+        vent_type, level = BLUELINK_SEAT_STATES.get(seats[key], (None, None))
+        status[seat] = {"heatVentType": vent_type, "heatVentLevel": level}
+    return status
+
+
 def tire_pressure_from_bluelink_lamps(vehicle_status: dict) -> dict | None:
     """Turn the BlueLink tirePressureLamp block into the Kia tirePressure shape.
 
