@@ -28,7 +28,11 @@ from .const import (
     GENESIS_API_URL_BASE,
     SeatSettings,
 )
-from .util import tire_pressure_from_bluelink_lamps
+from .util import (
+    ev_status_from_bluelink,
+    extra_status_from_bluelink,
+    tire_pressure_from_bluelink_lamps,
+)
 from .util_http import request_with_logging_bluelink
 
 _LOGGER = logging.getLogger(__name__)
@@ -726,18 +730,16 @@ class UsGenesis:
         tire_pressure = tire_pressure_from_bluelink_lamps(vehicle_status)
         if tire_pressure is not None:
             transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]["tirePressure"] = tire_pressure
+        transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"].update(
+            extra_status_from_bluelink(vehicle_status)
+        )
 
         # Add EV-specific data if applicable
         if vehicle.get("evStatus") == "E":
             ev_status = vehicle_status.get("evStatus", {})
-            transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]["evStatus"] = {
-                "batteryCharge": ev_status.get("batteryCharge", False),
-                "batteryStatus": ev_status.get("batteryStatus", 0),
-                "batteryPlugin": ev_status.get("batteryPlugin", 0),
-                "drvDistance": ev_status.get("drvDistance", []),
-                "remainChargeTime": ev_status.get("remainTime2", {}),
-                "targetSOC": ev_status.get("reservChargeInfos", {}).get("targetSOClist", []),
-            }
+            transformed["lastVehicleInfo"]["vehicleStatusRpt"]["vehicleStatus"]["evStatus"] = (
+                ev_status_from_bluelink(ev_status)
+            )
 
         if location:
             transformed["lastVehicleInfo"]["location"] = {

@@ -4,6 +4,7 @@ from logging import getLogger
 from typing import Final
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -15,12 +16,12 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     UnitOfElectricPotential,
     UnitOfLength,
+    UnitOfPressure,
     UnitOfTemperature,
     UnitOfTime,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import VehicleCoordinator, get_all_coordinators
 from .const import SEAT_STATUS
@@ -36,6 +37,9 @@ class KiaSensorEntityDescription(SensorEntityDescription):
     """A class that describes custom sensor entities."""
 
     preserve_state: bool = False
+    # When False, a reported 0 keeps the previous value (the car reports 0 for
+    # some fields while asleep). Return True where 0 is a real reading.
+    zero_is_valid_fn: Callable[[VehicleCoordinator], bool] = lambda _: False
     exists_fn: Callable[[VehicleCoordinator], bool] = lambda _: True
 
 
@@ -95,6 +99,38 @@ SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
         icon="mdi:ev-station",
         native_unit_of_measurement=UnitOfTime.MINUTES,
         state_class=SensorStateClass.MEASUREMENT,
+        # BlueLink reports 0 when not charging; Kia keeps its previous behaviour.
+        zero_is_valid_fn=lambda c: c.is_bluelink,
+        exists_fn=lambda c: c.is_ev,
+    ),
+    KiaSensorEntityDescription(
+        key="ev_estimated_fast_charge_duration",
+        name="Estimated DC Fast Charge Duration",
+        device_class=SensorDeviceClass.DURATION,
+        icon="mdi:ev-station",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.is_ev,
+    ),
+    KiaSensorEntityDescription(
+        key="ev_estimated_portable_charge_duration",
+        name="Estimated Level 1 Charge Duration",
+        device_class=SensorDeviceClass.DURATION,
+        icon="mdi:ev-plug-type1",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.is_ev,
+    ),
+    KiaSensorEntityDescription(
+        key="ev_estimated_station_charge_duration",
+        name="Estimated Level 2 Charge Duration",
+        device_class=SensorDeviceClass.DURATION,
+        icon="mdi:ev-station",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        zero_is_valid_fn=lambda _: True,
         exists_fn=lambda c: c.is_ev,
     ),
     KiaSensorEntityDescription(
@@ -161,6 +197,54 @@ SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
         native_unit_of_measurement=None,
         preserve_state=True,
     ),
+    KiaSensorEntityDescription(
+        key="tire_pressure_front_left_psi",
+        name="Tire Pressure Reading - Front Left",
+        icon="mdi:tire",
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.PSI,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        preserve_state=True,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.has_tire_pressure_readings,
+    ),
+    KiaSensorEntityDescription(
+        key="tire_pressure_front_right_psi",
+        name="Tire Pressure Reading - Front Right",
+        icon="mdi:tire",
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.PSI,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        preserve_state=True,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.has_tire_pressure_readings,
+    ),
+    KiaSensorEntityDescription(
+        key="tire_pressure_rear_left_psi",
+        name="Tire Pressure Reading - Rear Left",
+        icon="mdi:tire",
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.PSI,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        preserve_state=True,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.has_tire_pressure_readings,
+    ),
+    KiaSensorEntityDescription(
+        key="tire_pressure_rear_right_psi",
+        name="Tire Pressure Reading - Rear Right",
+        icon="mdi:tire",
+        device_class=SensorDeviceClass.PRESSURE,
+        native_unit_of_measurement=UnitOfPressure.PSI,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        preserve_state=True,
+        zero_is_valid_fn=lambda _: True,
+        exists_fn=lambda c: c.has_tire_pressure_readings,
+    ),
 )
 
 SEAT_SENSOR_DESCRIPTIONS: Final[tuple[KiaSensorEntityDescription, ...]] = (
@@ -220,11 +304,11 @@ async def async_setup_entry(
     async_add_entities(sensors)
 
 
-class InstrumentSensor(VehicleCoordinatorBaseEntity, SensorEntity, RestoreEntity):
+class InstrumentSensor(VehicleCoordinatorBaseEntity, RestoreSensor):
     @property
     def native_value(self):
         value = getattr(self.coordinator, self.entity_description.key)
-        if value is not None and value != 0:
+        if value is not None and (value != 0 or self.entity_description.zero_is_valid_fn(self.coordinator)):
             self._attr_native_value = value
         return self._attr_native_value
 
@@ -237,11 +321,17 @@ class InstrumentSensor(VehicleCoordinatorBaseEntity, SensorEntity, RestoreEntity
         """Call when the button is added to hass."""
         await super().async_internal_added_to_hass()
         if self.entity_description.preserve_state:
+            # The saved state is in the display unit (e.g. km), so restore the native value.
+            data = await self.async_get_last_sensor_data()
+            if data is not None:
+                self.__set_state(data.native_value)
+                return
+            # Saved by a version that did not store native values.
             state = await self.async_get_last_state()
             if state is not None and state.state not in (STATE_UNAVAILABLE, None):
                 self.__set_state(state.state)
 
-    def __set_state(self, state: str | None) -> None:
+    def __set_state(self, state: float | str | None) -> None:
         """Set the entity state."""
         # Invalidate the cache of the cached property
         self.__dict__.pop("state", None)
