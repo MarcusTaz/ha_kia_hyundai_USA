@@ -9,10 +9,9 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.11 - Hyundai and Genesis sensors and heated seats
+### v3.3.12 - Kia login and verification code
 
-- Hyundai and Genesis: tire pressure PSI per wheel (alongside the warning lights), window open/closed, washer fluid low, brake fluid warning, smart key battery low, and estimated DC fast, Level 1, and Level 2 charge times. These use data already in the status response. Estimated Current Charge Duration and Battery Preconditioning are created again. Window sensors from #23 are included. Odometer, range, and 12V sensors that keep their last value were converted twice after a restart when shown in a non-native unit such as km; that restart fix applies to every brand, including Kia. Thanks @brettmiller (#58).
-- Hyundai and Genesis: choosing a heat level no longer sends off to the car, and seat sensors show the selected level. Two-level seats no longer offer Medium. Kia seat commands are unchanged. Thanks @brettmiller (#61).
+- Kia: a wrong username or password returns to the credential form. If the verification code does not arrive, leave the code blank, choose SMS or email, and submit to send a new code. A wrong code can be entered again without starting setup over.
 
 ## Requirements
 
@@ -165,7 +164,8 @@ Frequent API calls can wake your vehicle and drain the 12V battery. The default 
 
 **Kia:**
 - Verify your Kia Connect credentials work in the official app
-- Check your email/phone for the OTP code
+- A wrong username or password returns to the credential form. Setup does not wait on the code screen for a rejected login
+- Check your email or phone for the OTP code. If it does not arrive, leave the code blank, choose SMS or email, and submit to send a new code
 - OTP codes expire after a few minutes
 - If your session expires, use the "Reconfigure" option in the integration menu to re-authenticate (no need to delete and re-add)
 
