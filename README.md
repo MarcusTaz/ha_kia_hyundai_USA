@@ -9,9 +9,9 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.12-beta.1 - Kia login and verification code
+### v3.3.12 - Kia login and verification code
 
-- Kia: a wrong username or password returns to the credential form. If the verification code does not arrive, leave the code blank, choose SMS or email, and submit to send a new code. This is a beta for testing the Kia login. Regular updates stay on v3.3.11 until a stable release.
+- Kia: a wrong username or password returns to the credential form. If the verification code does not arrive, leave the code blank, choose SMS or email, and submit to send a new code. A wrong code can be entered again without starting setup over.
 
 ## Requirements
 
