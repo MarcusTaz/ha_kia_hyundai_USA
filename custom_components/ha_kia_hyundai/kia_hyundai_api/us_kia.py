@@ -372,21 +372,38 @@ class UsKia:
                 notify_type = str(callback_response.get("notify_type", "EMAIL")).upper()
                 await self._send_otp(notify_type)
 
-                ctx_code = {
-                    "stage": "input_code",
-                    "notify_type": notify_type,
-                    "otpKey": self.otp_key,
-                    "xid": self.otp_xid,
-                }
-                _LOGGER.debug(f"OTP callback stage input args: {ctx_code}")
-                otp_callback_response = await self.otp_callback(ctx_code)
-                otp_code = str(otp_callback_response.get("otp_code", "")).strip()
+                sid = None
+                rmtoken = None
+                while sid is None:
+                    ctx_code = {
+                        "stage": "input_code",
+                        "notify_type": notify_type,
+                        "otpKey": self.otp_key,
+                        "xid": self.otp_xid,
+                    }
+                    _LOGGER.debug(f"OTP callback stage input args: {ctx_code}")
+                    otp_callback_response = await self.otp_callback(ctx_code)
 
-                if not otp_code:
-                    raise AuthError("OTP code required")
+                    resend = otp_callback_response.get("resend")
+                    if resend:
+                        notify_type = str(resend).upper()
+                        _LOGGER.info("Resending OTP via %s", notify_type)
+                        await self._send_otp(notify_type)
+                        continue
 
-                # FIXED: Use the proper OTP verification flow
-                sid, rmtoken = await self._verify_otp(otp_code)
+                    otp_code = str(otp_callback_response.get("otp_code", "")).strip()
+                    if not otp_code:
+                        raise AuthError("OTP code required")
+
+                    try:
+                        sid, rmtoken = await self._verify_otp(otp_code)
+                    except AuthError:
+                        _LOGGER.info("OTP code was rejected, waiting for another code")
+                        rejected = getattr(self, "otp_rejected", None)
+                        if rejected is not None:
+                            rejected()
+                        sid = None
+                        rmtoken = None
 
                 # FIXED: Complete login with sid and rmtoken to get final session
                 final_sid = await self._complete_login_with_otp(sid, rmtoken)

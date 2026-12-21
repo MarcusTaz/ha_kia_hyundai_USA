@@ -165,7 +165,8 @@ Frequent API calls can wake your vehicle and drain the 12V battery. The default 
 
 **Kia:**
 - Verify your Kia Connect credentials work in the official app
-- Check your email/phone for the OTP code
+- A wrong username or password returns to the credential form. Setup does not wait on the code screen for a rejected login
+- Check your email or phone for the OTP code. If it does not arrive, leave the code blank, choose SMS or email, and submit to send a new code
 - OTP codes expire after a few minutes
 - If your session expires, use the "Reconfigure" option in the integration menu to re-authenticate (no need to delete and re-add)
 

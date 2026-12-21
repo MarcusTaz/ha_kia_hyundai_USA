@@ -33,7 +33,10 @@
       "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]"
     },
     "error": {
-      "auth": "Login failed. Please use the official app to logout and log back in, then try again."
+      "auth": "Login failed. Please use the official app to logout and log back in, then try again.",
+      "cannot_connect": "Kia Connect did not respond. Try again.",
+      "otp_timeout": "No verification code was entered in time. Try again, and you can send the code by SMS or email.",
+      "invalid_otp": "Invalid OTP code. Please try again."
     }
   },
   "options": {

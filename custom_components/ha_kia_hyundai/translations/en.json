@@ -28,9 +28,10 @@
       },
       "otp_code": {
         "title": "Enter OTP Code",
-        "description": "An OTP code has been sent to your {otp_type}. Enter it below.",
+        "description": "A code was sent by {otp_type}. Enter it below. If it does not arrive, leave the code blank, choose SMS or email, and submit to send a new code.",
         "data": {
-          "otp_code": "OTP Code"
+          "otp_code": "OTP Code",
+          "otp_type": "Send code by"
         }
       },
       "confirm_vehicles": {
@@ -42,6 +43,8 @@
       "auth": "Authentication failed. Check your credentials.",
       "invalid_otp": "Invalid OTP code. Please try again.",
       "invalid_pin": "PIN must be exactly 4 digits.",
+      "cannot_connect": "Kia Connect did not respond. Try again.",
+      "otp_timeout": "No verification code was entered in time. Try again, and you can send the code by SMS or email.",
       "unknown": "Unknown error occurred."
     },
     "abort": {

@@ -52,6 +52,12 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# Kia login can be slow, but a hung request should not block setup for minutes.
+KIA_LOGIN_CHECK_TIMEOUT = 45
+# Time allowed to type the code after it has been sent.
+KIA_OTP_WAIT_SECONDS = 120
+KIA_OTP_POLL_SECONDS = 0.25
+
 
 class KiaUvoOptionFlowHandler(OptionsFlow):
     """Handle options flow for Kia/Hyundai US."""
@@ -89,6 +95,15 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
         self.data: dict[str, Any] = {}
         self.api_connection: UsKia | UsHyundai | UsGenesis | None = None
         self.otp_task = None
+        self._otp_waiting_for_code = False
+        self._otp_code: str | None = None
+        self._otp_resend: str | None = None
+        self._otp_attempt_future: asyncio.Future | None = None
+
+    def async_remove(self) -> None:
+        """Cancel a Kia login that is still waiting for a code."""
+        if self.otp_task is not None and not self.otp_task.done():
+            self.otp_task.cancel()
 
     @staticmethod
     @callback
@@ -139,91 +154,191 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
             errors=errors,
         )
 
+    def _kia_credentials_schema(self) -> vol.Schema:
+        """Return the Kia credential form."""
+        return vol.Schema({
+            vol.Required(CONF_USERNAME, default=self.data.get(CONF_USERNAME, "")): str,
+            vol.Required(CONF_PASSWORD): str,
+            vol.Required(
+                CONF_OTP_TYPE, default=self.data.get(CONF_OTP_TYPE, "SMS")
+            ): vol.In(["EMAIL", "SMS"]),
+        })
+
+    def _show_kia_credentials(self, error: str | None = None):
+        """Show the Kia credential form, optionally with an error."""
+        errors = {"base": error} if error else {}
+        return self.async_show_form(
+            step_id="kia_credentials",
+            data_schema=self._kia_credentials_schema(),
+            errors=errors,
+        )
+
+    def _cancel_kia_login(self) -> None:
+        """Stop a Kia login task that is no longer needed."""
+        if self.otp_task is not None and not self.otp_task.done():
+            self.otp_task.cancel()
+        self.otp_task = None
+        self._otp_waiting_for_code = False
+        self._otp_code = None
+        self._otp_resend = None
+        self._otp_attempt_future = None
+
+    def _mark_otp_rejected(self) -> None:
+        """Tell the OTP form that Kia rejected the code."""
+        future = self._otp_attempt_future
+        if future is not None and not future.done():
+            future.set_result("invalid")
+
+    async def _otp_callback(self, context: dict[str, Any]):
+        """Drive the Kia OTP prompts for the config flow."""
+        stage = context.get("stage")
+        _LOGGER.info("OTP callback called with stage: %s", stage)
+
+        if stage == "choose_destination":
+            chosen = self.data.get(CONF_OTP_TYPE, "SMS")
+            has_email = bool(context.get("hasEmail"))
+            has_phone = bool(context.get("hasPhone"))
+            _LOGGER.info(
+                "OTP destination: %s (email available: %s, phone available: %s)",
+                chosen,
+                has_email,
+                has_phone,
+            )
+            if chosen == "SMS" and not has_phone and has_email:
+                chosen = "EMAIL"
+            elif chosen == "EMAIL" and not has_email and has_phone:
+                chosen = "SMS"
+            self.data[CONF_OTP_TYPE] = chosen
+            return {"notify_type": chosen}
+
+        if stage == "input_code":
+            notify_type = str(context.get("notify_type") or self.data.get(CONF_OTP_TYPE, "SMS"))
+            self.data[CONF_OTP_TYPE] = notify_type
+            future = self._otp_attempt_future
+            if (
+                self._otp_waiting_for_code
+                and future is not None
+                and not future.done()
+            ):
+                future.set_result("resent")
+            self._otp_waiting_for_code = True
+            _LOGGER.info("Waiting for OTP code input...")
+            deadline = asyncio.get_running_loop().time() + KIA_OTP_WAIT_SECONDS
+            while asyncio.get_running_loop().time() < deadline:
+                if self._otp_resend:
+                    method = self._otp_resend
+                    self._otp_resend = None
+                    return {"resend": method}
+                if self._otp_code:
+                    otp_code = self._otp_code
+                    self._otp_code = None
+                    _LOGGER.info("OTP code received (length: %d)", len(otp_code))
+                    return {"otp_code": otp_code}
+                await asyncio.sleep(KIA_OTP_POLL_SECONDS)
+
+            raise ConfigEntryAuthFailed("Timed out waiting for OTP code")
+
+        raise ConfigEntryAuthFailed(f"Unknown OTP stage: {stage}")
+
+    async def _wait_for_kia_login_decision(self) -> None:
+        """Wait until Kia rejects the login, finishes it, or asks for a code."""
+        while (
+            self.otp_task is not None
+            and not self.otp_task.done()
+            and not self._otp_waiting_for_code
+        ):
+            await asyncio.sleep(KIA_OTP_POLL_SECONDS)
+
+    async def _wait_for_otp_attempt(self) -> None:
+        """Wait until the current code or resend attempt finishes."""
+        future = self._otp_attempt_future
+        while True:
+            if self.otp_task is not None and self.otp_task.done():
+                return
+            if future is not None and future.done():
+                return
+            await asyncio.sleep(KIA_OTP_POLL_SECONDS)
+
+    async def _kia_login_outcome(self):
+        """Route a finished or code-ready Kia login to the next form."""
+        if self.otp_task is not None and self.otp_task.done():
+            try:
+                self.otp_task.result()
+            except ConfigEntryAuthFailed as err:
+                _LOGGER.error("Kia login stopped: %s", err)
+                self._cancel_kia_login()
+                error = "otp_timeout" if "OTP" in str(err) else "auth"
+                return self._show_kia_credentials(error)
+            except AuthError as err:
+                _LOGGER.error("Authentication error: %s", err)
+                self._cancel_kia_login()
+                return self._show_kia_credentials("auth")
+            except asyncio.CancelledError:
+                self._cancel_kia_login()
+                return self._show_kia_credentials("cannot_connect")
+            except Exception as err:
+                _LOGGER.exception("Error during Kia login: %s", err)
+                self._cancel_kia_login()
+                return self._show_kia_credentials("auth")
+            return await self._finalize_login()
+
+        if self._otp_waiting_for_code:
+            return await self.async_step_otp_code()
+
+        self._cancel_kia_login()
+        return self._show_kia_credentials("cannot_connect")
+
     async def async_step_kia_credentials(self, user_input: dict[str, Any] | None = None):
         """Handle Kia credentials input (with OTP)."""
         _LOGGER.debug("Kia credentials step with input: %s", user_input)
 
-        default_username = self.data.get(CONF_USERNAME, "")
+        if user_input is None:
+            return self._show_kia_credentials()
 
-        data_schema = vol.Schema({
-            vol.Required(CONF_USERNAME, default=default_username): str,
-            vol.Required(CONF_PASSWORD): str,
-            vol.Required(CONF_OTP_TYPE, default="SMS"): vol.In(["EMAIL", "SMS"]),
+        username = user_input[CONF_USERNAME]
+        password = user_input[CONF_PASSWORD]
+        otp_type = user_input[CONF_OTP_TYPE]
+
+        unique_id = f"{BRAND_KIA}_{username.lower()}"
+        if self.source != SOURCE_REAUTH:
+            await self.async_set_unique_id(unique_id)
+            self._abort_if_unique_id_configured()
+
+        self._cancel_kia_login()
+        self.data.update({
+            CONF_USERNAME: username,
+            CONF_PASSWORD: password,
+            CONF_OTP_TYPE: otp_type,
+            CONF_BRAND: BRAND_KIA,
         })
-        errors: dict[str, str] = {}
 
-        if user_input is not None:
-            username = user_input[CONF_USERNAME]
-            password = user_input[CONF_PASSWORD]
-            otp_type = user_input[CONF_OTP_TYPE]
+        try:
+            client_session = async_get_clientsession(self.hass)
+            self.api_connection = UsKia(
+                username=username,
+                password=password,
+                otp_callback=self._otp_callback,
+                client_session=client_session,
+            )
+            self.api_connection.otp_rejected = self._mark_otp_rejected
+            _LOGGER.info("Starting Kia login task...")
+            self.otp_task = self.hass.loop.create_task(self.api_connection.login())
+            async with asyncio.timeout(KIA_LOGIN_CHECK_TIMEOUT):
+                await self._wait_for_kia_login_decision()
+        except TimeoutError:
+            _LOGGER.error("Kia login check timed out")
+            self._cancel_kia_login()
+            return self._show_kia_credentials("cannot_connect")
+        except AuthError as err:
+            _LOGGER.error("Authentication error: %s", err)
+            self._cancel_kia_login()
+            return self._show_kia_credentials("auth")
+        except Exception as err:
+            _LOGGER.exception("Error during login setup: %s", err)
+            self._cancel_kia_login()
+            return self._show_kia_credentials("auth")
 
-            # Check if this account is already configured (not during reauth)
-            unique_id = f"{BRAND_KIA}_{username.lower()}"
-            if self.source != SOURCE_REAUTH:
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
-
-            # OTP callback that handles the two-stage flow
-            async def otp_callback(context: dict[str, Any]):
-                stage = context.get("stage")
-                _LOGGER.info("OTP callback called with stage: %s", stage)
-
-                if stage == "choose_destination":
-                    _LOGGER.info("OTP destination: %s (email available: %s, phone available: %s)",
-                                otp_type, context.get("hasEmail"), context.get("hasPhone"))
-                    return {"notify_type": otp_type}
-
-                if stage == "input_code":
-                    _LOGGER.info("Waiting for OTP code input...")
-                    for _i in range(120):
-                        if CONF_OTP_CODE in self.data:
-                            otp_code = self.data[CONF_OTP_CODE]
-                            _LOGGER.info("OTP code received (length: %d)", len(otp_code))
-                            return {"otp_code": otp_code}
-                        await asyncio.sleep(1)
-
-                    raise ConfigEntryAuthFailed("2 minute timeout waiting for OTP code")
-
-                raise ConfigEntryAuthFailed(f"Unknown OTP stage: {stage}")
-
-            try:
-                client_session = async_get_clientsession(self.hass)
-
-                _LOGGER.info("Creating UsKia connection for %s", username)
-                self.api_connection = UsKia(
-                    username=username,
-                    password=password,
-                    otp_callback=otp_callback,
-                    client_session=client_session,
-                )
-                _LOGGER.info("UsKia created with device_id: %s", self.api_connection.device_id)
-
-                # Store user input
-                self.data.update({
-                    CONF_USERNAME: username,
-                    CONF_PASSWORD: password,
-                    CONF_OTP_TYPE: otp_type,
-                    CONF_BRAND: BRAND_KIA,
-                })
-
-                # Start login task (runs in background while waiting for OTP)
-                _LOGGER.info("Starting login task...")
-                self.otp_task = self.hass.loop.create_task(self.api_connection.login())
-
-                return await self.async_step_otp_code()
-
-            except AuthError as e:
-                _LOGGER.error("Authentication error: %s", e)
-                errors["base"] = "auth"
-            except Exception as e:
-                _LOGGER.exception("Error during login setup: %s", e)
-                errors["base"] = "auth"
-
-        return self.async_show_form(
-            step_id="kia_credentials",
-            data_schema=data_schema,
-            errors=errors,
-        )
+        return await self._kia_login_outcome()
 
     async def async_step_bluelink_credentials(self, user_input: dict[str, Any] | None = None):
         """Handle Hyundai/Genesis credentials input (PIN-based, no OTP)."""
@@ -328,73 +443,62 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
             },
         )
 
-    async def async_step_otp_code(self, user_input: dict[str, Any] | None = None):
-        """Handle OTP code input step."""
-        _LOGGER.debug("OTP code step with input: %s", user_input)
-
-        self.data.get(CONF_BRAND, BRAND_KIA)
-
-        data_schema = vol.Schema({
-            vol.Required(CONF_OTP_CODE): str,
-        })
-        errors: dict[str, str] = {}
-
-        # Check if the task already completed (no OTP needed for some Hyundai/Genesis accounts)
-        if self.otp_task is not None and self.otp_task.done():
-            try:
-                # Task already finished - check for errors
-                self.otp_task.result()  # This will raise if there was an exception
-                _LOGGER.info("Login completed without OTP!")
-                return await self._finalize_login()
-            except AuthError as e:
-                if "OTP required" in str(e):
-                    _LOGGER.info("OTP is required, showing OTP form")
-                    # Continue to show OTP form
-                else:
-                    _LOGGER.error("Authentication failed: %s", e)
-                    errors["base"] = "auth"
-                    return self.async_show_form(
-                        step_id="otp_code",
-                        data_schema=data_schema,
-                        errors=errors,
-                        description_placeholders={
-                            "otp_type": self.data.get(CONF_OTP_TYPE, "EMAIL/SMS"),
-                        },
-                    )
-            except Exception as e:
-                _LOGGER.exception("Error during login: %s", e)
-                errors["base"] = "auth"
-
-        if user_input is not None:
-            # Store the OTP code so the callback can read it
-            self.data[CONF_OTP_CODE] = user_input[CONF_OTP_CODE].strip()
-            _LOGGER.info("OTP code stored, waiting for login to complete...")
-
-            try:
-                # Wait for login task to complete
-                await self.otp_task
-                _LOGGER.info("Login completed successfully!")
-
-                return await self._finalize_login()
-
-            except AuthError as e:
-                _LOGGER.error("Authentication failed: %s", e)
-                errors["base"] = "invalid_otp"
-            except ConfigEntryAuthFailed as e:
-                _LOGGER.error("Config entry auth failed: %s", e)
-                errors["base"] = "auth"
-            except Exception as e:
-                _LOGGER.exception("Error completing login: %s", e)
-                errors["base"] = "auth"
-
+    def _show_otp_form(self, error: str | None = None):
+        """Show the OTP form for the delivery method that was just used."""
+        errors = {"base": error} if error else {}
         return self.async_show_form(
             step_id="otp_code",
-            data_schema=data_schema,
+            data_schema=vol.Schema({
+                vol.Optional(CONF_OTP_CODE, default=""): str,
+                vol.Required(
+                    CONF_OTP_TYPE, default=self.data.get(CONF_OTP_TYPE, "SMS")
+                ): vol.In(["EMAIL", "SMS"]),
+            }),
             errors=errors,
             description_placeholders={
                 "otp_type": self.data.get(CONF_OTP_TYPE, "EMAIL/SMS"),
             },
         )
+
+    async def async_step_otp_code(self, user_input: dict[str, Any] | None = None):
+        """Handle OTP code input, including resend and switching SMS or email."""
+        _LOGGER.debug("OTP code step with input: %s", user_input)
+
+        if self.otp_task is None or self.otp_task.done():
+            return await self._kia_login_outcome()
+
+        if user_input is None:
+            return self._show_otp_form()
+
+        otp_code = str(user_input.get(CONF_OTP_CODE, "")).strip()
+        otp_type = user_input.get(CONF_OTP_TYPE, self.data.get(CONF_OTP_TYPE, "SMS"))
+        loop = asyncio.get_running_loop()
+        self._otp_attempt_future = loop.create_future()
+
+        if otp_code:
+            self._otp_code = otp_code
+            _LOGGER.info("OTP code stored, waiting for Kia to check it")
+        else:
+            self._otp_resend = otp_type
+            self.data[CONF_OTP_TYPE] = otp_type
+            _LOGGER.info("Resending OTP via %s", otp_type)
+
+        try:
+            async with asyncio.timeout(KIA_LOGIN_CHECK_TIMEOUT):
+                await self._wait_for_otp_attempt()
+        except TimeoutError:
+            _LOGGER.error("Kia OTP check timed out")
+            self._cancel_kia_login()
+            return self._show_kia_credentials("cannot_connect")
+
+        if self.otp_task is not None and self.otp_task.done():
+            return await self._kia_login_outcome()
+
+        future = self._otp_attempt_future
+        if future is not None and future.done() and future.result() == "invalid":
+            return self._show_otp_form("invalid_otp")
+
+        return self._show_otp_form()
 
     async def _finalize_login(self):
         """Finalize login and move to vehicle confirmation."""
