@@ -19,9 +19,10 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     REQUEST_REFRESH_DEFAULT_COOLDOWN,
+    UpdateFailed,
 )
 
-from .kia_hyundai_api import UsKia
+from .kia_hyundai_api import AuthError, UsKia
 from .kia_hyundai_api.us_hyundai import UsHyundai
 from .kia_hyundai_api.us_genesis import UsGenesis
 from .const import (
@@ -98,6 +99,8 @@ class VehicleCoordinator(DataUpdateCoordinator):
                     vehicle_id=vehicle_id
                 )
             except ClientError as err:
+                if isinstance(err, AuthError):
+                    raise UpdateFailed("Vehicle status authentication failed") from None
                 # API temporarily unavailable (common after remote commands)
                 # Return existing data if available to prevent going unavailable
                 if self.data is not None:
