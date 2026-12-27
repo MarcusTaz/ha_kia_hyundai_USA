@@ -13,15 +13,18 @@ from typing import Any
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     REQUEST_REFRESH_DEFAULT_COOLDOWN,
+    UpdateFailed,
 )
 
-from .kia_hyundai_api import UsKia
+from .kia_hyundai_api import AuthError, UsKia
+from .kia_hyundai_api.errors import PINLockedError
 from .kia_hyundai_api.us_hyundai import UsHyundai
 from .kia_hyundai_api.us_genesis import UsGenesis
 from .const import (
@@ -101,6 +104,16 @@ class VehicleCoordinator(DataUpdateCoordinator):
                 new_data = await self.api_connection.get_cached_vehicle_status(
                     vehicle_id=vehicle_id
                 )
+            except PINLockedError as err:
+                # A locked PIN needs a wait, not a new login. Do not treat the
+                # cached reading as a successful refresh.
+                raise UpdateFailed(f"Vehicle PIN is locked: {err}") from err
+            except AuthError as err:
+                # AuthError is a ClientError. Without this branch, a failed login
+                # is reported as a successful refresh of the previous reading.
+                raise ConfigEntryAuthFailed(
+                    f"Vehicle status authentication failed: {err}"
+                ) from err
             except ClientError as err:
                 # API temporarily unavailable (common after remote commands)
                 # Return existing data if available to prevent going unavailable
