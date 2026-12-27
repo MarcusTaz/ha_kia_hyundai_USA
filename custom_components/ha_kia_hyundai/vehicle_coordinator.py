@@ -13,15 +13,18 @@ from typing import Any
 
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     REQUEST_REFRESH_DEFAULT_COOLDOWN,
+    UpdateFailed,
 )
 
-from .kia_hyundai_api import UsKia
+from .kia_hyundai_api import AuthError, UsKia
+from .kia_hyundai_api.errors import PINLockedError
 from .kia_hyundai_api.us_hyundai import UsHyundai
 from .kia_hyundai_api.us_genesis import UsGenesis
 from .const import (
@@ -31,7 +34,11 @@ from .const import (
     TEMPERATURE_MIN,
     SeatSettings,
 )
-from .util import safely_get_json_value, convert_last_updated_str_to_datetime
+from .util import (
+    safely_get_json_value,
+    convert_last_updated_str_to_datetime,
+    status_time_is_older,
+)
 
 _LOGGER = getLogger(__name__)
 
@@ -97,6 +104,16 @@ class VehicleCoordinator(DataUpdateCoordinator):
                 new_data = await self.api_connection.get_cached_vehicle_status(
                     vehicle_id=vehicle_id
                 )
+            except PINLockedError as err:
+                # A locked PIN needs a wait, not a new login. Do not treat the
+                # cached reading as a successful refresh.
+                raise UpdateFailed(f"Vehicle PIN is locked: {err}") from err
+            except AuthError as err:
+                # AuthError is a ClientError. Without this branch, a failed login
+                # is reported as a successful refresh of the previous reading.
+                raise ConfigEntryAuthFailed(
+                    f"Vehicle status authentication failed: {err}"
+                ) from err
             except ClientError as err:
                 # API temporarily unavailable (common after remote commands)
                 # Return existing data if available to prevent going unavailable
@@ -108,6 +125,26 @@ class VehicleCoordinator(DataUpdateCoordinator):
                 else:
                     # No cached data available, must raise the error
                     raise
+
+            # Hyundai can return an older cached status after a newer reading.
+            # Keep the newer reading so the dashboard does not go backward.
+            if self.data is not None and status_time_is_older(
+                safely_get_json_value(
+                    self.data,
+                    "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.dateTime.utc",
+                ),
+                safely_get_json_value(
+                    new_data,
+                    "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.dateTime.utc",
+                ),
+            ):
+                _LOGGER.warning(
+                    "Ignoring older vehicle status for %s and keeping the newer reading",
+                    self.vehicle_name,
+                )
+                kept = dict(self.data)
+                kept["last_action_status"] = self.api_connection.last_action
+                return kept
 
             # Sort target SOC by plug type if present
             target_soc = safely_get_json_value(

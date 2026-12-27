@@ -406,6 +406,8 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
             try:
                 await coordinator.async_config_entry_first_refresh()
                 _LOGGER.debug("First refresh completed for %s", vehicle_name)
+            except ConfigEntryAuthFailed:
+                raise
             except Exception as e:
                 _LOGGER.error("Error during first refresh for %s: %s", vehicle_name, e)
                 # Continue with other vehicles even if one fails

@@ -9,9 +9,10 @@ A Home Assistant integration for **Kia, Hyundai, and Genesis vehicles registered
 
 ## Latest Update
 
-### v3.3.12 - Kia login and verification code
+### v3.3.13-beta.1 - Hyundai stale status and auth refresh
 
-- Kia: a wrong username or password returns to the credential form. If the verification code does not arrive, leave the code blank, choose SMS or email, and submit to send a new code. A wrong code can be entered again without starting setup over.
+- Hyundai: after Request Wake Up, a later poll that returns an older cached status no longer replaces the newer reading. This is a beta for testing. Regular updates stay on v3.3.12 until a stable release.
+- All brands: a status refresh that fails authentication now starts Home Assistant reauth instead of reporting the previous reading as a successful update. A locked PIN fails the refresh without asking for a new login.
 
 ## Requirements
 
