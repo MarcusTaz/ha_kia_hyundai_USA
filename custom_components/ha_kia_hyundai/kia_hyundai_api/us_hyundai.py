@@ -183,6 +183,7 @@ class UsHyundai:
         self.pin = pin
         self.device_id = device_id or str(uuid.uuid4()).upper()
         self.token_expires_at = None
+        self._forced_vehicle_status: dict[str, dict] = {}
         if client_session is None:
             self.api_session = ClientSession(raise_for_status=False)
         else:
@@ -497,6 +498,7 @@ class UsHyundai:
             headers=headers,
         )
         response_json = await response.json()
+        response_json = self._keep_newer_forced_status(vehicle_id, response_json)
         _LOGGER.debug("Hyundai vehicle status response: %s", response_json)
 
         # Get vehicle details for additional info
@@ -691,10 +693,38 @@ class UsHyundai:
         headers["REFRESH"] = "true"
 
         url = HYUNDAI_API_URL_BASE + "rcs/rvs/vehicleStatus"
-        await self._get_request_with_logging_and_errors_raised(
+        response = await self._get_request_with_logging_and_errors_raised(
             url=url,
             headers=headers,
         )
+        response_json = await response.json()
+        vehicle_status = response_json.get("vehicleStatus")
+        if isinstance(vehicle_status, dict):
+            self._forced_vehicle_status[vehicle_id] = vehicle_status
+
+    def _keep_newer_forced_status(self, vehicle_id: str, response_json: dict) -> dict:
+        """Use the wake-up status when the cached status is older."""
+        forced = self._forced_vehicle_status.get(vehicle_id)
+        cached = response_json.get("vehicleStatus")
+        if not isinstance(forced, dict) or not isinstance(cached, dict):
+            return response_json
+
+        forced_time = str(forced.get("dateTime", ""))
+        cached_time = str(cached.get("dateTime", ""))
+        forced_compact = forced_time.replace("-", "").replace("T", "").replace(":", "").replace("Z", "")
+        cached_compact = cached_time.replace("-", "").replace("T", "").replace(":", "").replace("Z", "")
+        if len(forced_compact) >= 14 and len(cached_compact) >= 14 and cached_compact[:14] < forced_compact[:14]:
+            _LOGGER.warning(
+                "Hyundai cached status for %s is older than the wake-up status; keeping the wake-up reading",
+                vehicle_id,
+            )
+            kept = dict(response_json)
+            kept["vehicleStatus"] = forced
+            return kept
+
+        if len(cached_compact) >= 14 and len(forced_compact) >= 14 and cached_compact[:14] >= forced_compact[:14]:
+            self._forced_vehicle_status.pop(vehicle_id, None)
+        return response_json
 
     async def lock(self, vehicle_id: str):
         """Lock the vehicle."""

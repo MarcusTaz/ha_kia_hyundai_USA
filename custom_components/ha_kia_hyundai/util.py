@@ -2,6 +2,31 @@ import re
 from datetime import datetime, tzinfo
 
 
+def compact_status_time(value: str | None) -> str | None:
+    """Return a Hyundai/Genesis status time as YYYYMMDDHHMMSS, if it can be read."""
+    if not value:
+        return None
+    compact = (
+        str(value)
+        .replace("-", "")
+        .replace("T", "")
+        .replace(":", "")
+        .replace("Z", "")
+        .replace("/", "")
+        .replace(" ", "")
+    )
+    if len(compact) < 14 or not compact[:14].isdigit():
+        return None
+    return compact[:14]
+
+
+def status_time_is_older(previous: str | None, new: str | None) -> bool:
+    """Return true when the new status timestamp is older than the previous one."""
+    previous_time = compact_status_time(previous)
+    new_time = compact_status_time(new)
+    return previous_time is not None and new_time is not None and new_time < previous_time
+
+
 def convert_last_updated_str_to_datetime(
     last_updated_str: str, timezone_of_str: tzinfo
 ):

@@ -31,7 +31,11 @@ from .const import (
     TEMPERATURE_MIN,
     SeatSettings,
 )
-from .util import safely_get_json_value, convert_last_updated_str_to_datetime
+from .util import (
+    safely_get_json_value,
+    convert_last_updated_str_to_datetime,
+    status_time_is_older,
+)
 
 _LOGGER = getLogger(__name__)
 
@@ -108,6 +112,26 @@ class VehicleCoordinator(DataUpdateCoordinator):
                 else:
                     # No cached data available, must raise the error
                     raise
+
+            # Hyundai can return an older cached status after a newer reading.
+            # Keep the newer reading so the dashboard does not go backward.
+            if self.data is not None and status_time_is_older(
+                safely_get_json_value(
+                    self.data,
+                    "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.dateTime.utc",
+                ),
+                safely_get_json_value(
+                    new_data,
+                    "lastVehicleInfo.vehicleStatusRpt.vehicleStatus.dateTime.utc",
+                ),
+            ):
+                _LOGGER.warning(
+                    "Ignoring older vehicle status for %s and keeping the newer reading",
+                    self.vehicle_name,
+                )
+                kept = dict(self.data)
+                kept["last_action_status"] = self.api_connection.last_action
+                return kept
 
             # Sort target SOC by plug type if present
             target_soc = safely_get_json_value(
