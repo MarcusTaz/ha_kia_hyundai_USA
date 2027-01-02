@@ -32,8 +32,7 @@ BINARY_SENSOR_DESCRIPTIONS: Final[tuple[KiaBinarySensorEntityDescription, ...]] 
     KiaBinarySensorEntityDescription(
         key="doors_locked",
         name="Locked",
-        icon="mdi:lock",
-        device_class=BinarySensorDeviceClass.DOOR,
+        device_class=BinarySensorDeviceClass.LOCK,
     ),
     KiaBinarySensorEntityDescription(
         key="door_hood_open",
@@ -267,7 +266,7 @@ class InstrumentSensor(VehicleCoordinatorBaseEntity, BinarySensorEntity, Restore
         """Return true if the binary sensor is on, preserving last state if unavailable."""
         value = getattr(self.coordinator, self.entity_description.key)
         if value is not None:
-            # Invert for doors_locked (locked = not open)
+            # The lock device class is on when unlocked and off when locked
             if self.entity_description.key == "doors_locked":
                 self._attr_is_on = not value
             else:
