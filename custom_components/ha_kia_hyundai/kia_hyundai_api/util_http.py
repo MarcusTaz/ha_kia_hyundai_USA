@@ -10,7 +10,11 @@ from .errors import (
     HATARemoteVehicleStatusError,
     PINLockedError,
 )
-from .util import clean_dictionary_for_logging
+from .util import (
+    clean_dictionary_for_logging,
+    clean_response_text_for_logging,
+    clean_url_for_logging,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,13 +82,14 @@ def request_with_logging(func):
     @wraps(func)
     async def request_with_logging_wrapper(*args, **kwargs):
         url = kwargs["url"]
+        logged_url = clean_url_for_logging(url)
         json_body = kwargs.get("json_body")
         if json_body is not None:
             _LOGGER.debug(
-                f"sending {url} request with {clean_dictionary_for_logging(json_body)}"
+                f"sending {logged_url} request with {clean_dictionary_for_logging(json_body)}"
             )
         else:
-            _LOGGER.debug(f"sending {url} request")
+            _LOGGER.debug(f"sending {logged_url} request")
         response = await func(*args, **kwargs)
         _LOGGER.debug(
             f"response headers:{clean_dictionary_for_logging(response.headers)}"
@@ -96,8 +101,8 @@ def request_with_logging(func):
             # API returned non-JSON (likely HTML error page or session expired)
             response_text = await response.text()
             _LOGGER.warning(
-                f"API returned non-JSON response (Content-Type: {content_type}). "
-                f"First 500 chars: {response_text[:500]}"
+                f"API returned non-JSON response (HTTP {response.status}, Content-Type: {content_type}). "
+                f"Response: {clean_response_text_for_logging(response_text)}"
             )
             # Treat this as an auth error to trigger session refresh
             raise AuthError(f"API returned non-JSON response (Content-Type: {content_type})")
@@ -136,11 +141,17 @@ def request_with_logging(func):
         except ContentTypeError as e:
             # This shouldn't happen now due to the check above, but handle it anyway
             response_text = await response.text()
-            _LOGGER.warning(f"ContentTypeError parsing response: {e}. Text: {response_text[:500]}")
+            _LOGGER.warning(
+                f"ContentTypeError parsing response: {e} (HTTP {response.status}, Content-Type: {content_type}). "
+                f"Response: {clean_response_text_for_logging(response_text)}"
+            )
             raise AuthError(f"API returned invalid response: {e}")
         except (RuntimeError, KeyError, TypeError) as e:
             response_text = await response.text()
-            _LOGGER.debug(f"error: unknown error response {e}, text: {response_text[:500]}")
+            _LOGGER.debug(
+                f"error: unknown error response {e} (HTTP {response.status}, Content-Type: {content_type}), "
+                f"response: {clean_response_text_for_logging(response_text)}"
+            )
             raise ClientError(f"unknown error response: {e}")
     return request_with_logging_wrapper
 
@@ -150,13 +161,14 @@ def request_with_logging_bluelink(func):
     @wraps(func)
     async def request_with_logging_wrapper(*args, **kwargs):
         url = kwargs["url"]
+        logged_url = clean_url_for_logging(url)
         json_body = kwargs.get("json_body")
         if json_body is not None:
             _LOGGER.debug(
-                f"sending {url} request with {clean_dictionary_for_logging(json_body)}"
+                f"sending {logged_url} request with {clean_dictionary_for_logging(json_body)}"
             )
         else:
-            _LOGGER.debug(f"sending {url} request")
+            _LOGGER.debug(f"sending {logged_url} request")
         response = await func(*args, **kwargs)
         _LOGGER.debug(
             f"response headers:{clean_dictionary_for_logging(response.headers)}"
@@ -173,7 +185,7 @@ def request_with_logging_bluelink(func):
                     "BlueLink API returned empty body with HTTP %s for %s; "
                     "treating command as successful",
                     response.status,
-                    url,
+                    logged_url,
                 )
                 return response
 
@@ -183,17 +195,17 @@ def request_with_logging_bluelink(func):
 
         if not _is_success_status(response):
             _LOGGER.debug(
-                "BlueLink API returned HTTP %s for %s. First 500 chars: %s",
+                "BlueLink API returned HTTP %s for %s. Response: %s",
                 response.status,
-                url,
-                response_text[:500],
+                logged_url,
+                clean_response_text_for_logging(response_text),
             )
 
         content_type = response.headers.get("Content-Type", "")
         if "application/json" not in content_type:
             _LOGGER.warning(
-                f"API returned non-JSON response (Content-Type: {content_type}). "
-                f"First 500 chars: {response_text[:500]}"
+                f"API returned non-JSON response (HTTP {response.status}, Content-Type: {content_type}). "
+                f"Response: {clean_response_text_for_logging(response_text)}"
             )
             if response.status in (401, 403):
                 raise AuthError(f"API returned non-JSON auth response (HTTP {response.status})")
@@ -237,10 +249,16 @@ def request_with_logging_bluelink(func):
             return response
 
         except ContentTypeError as e:
-            _LOGGER.warning(f"ContentTypeError parsing response: {e}. Text: {response_text[:500]}")
+            _LOGGER.warning(
+                f"ContentTypeError parsing response: {e}. "
+                f"Response: {clean_response_text_for_logging(response_text)}"
+            )
             raise AuthError(f"API returned invalid response: {e}")
         except json.JSONDecodeError as e:
-            _LOGGER.warning(f"JSONDecodeError parsing response: {e}. Text: {response_text[:500]}")
+            _LOGGER.warning(
+                f"JSONDecodeError parsing response: {e}. "
+                f"Response: {clean_response_text_for_logging(response_text)}"
+            )
             raise ClientError(f"BlueLink API returned invalid JSON: {e}")
         except (AuthError, ClientError):
             raise

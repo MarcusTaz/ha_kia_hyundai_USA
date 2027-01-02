@@ -31,6 +31,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .kia_hyundai_api import UsKia, AuthError
 from .kia_hyundai_api.us_hyundai import UsHyundai
 from .kia_hyundai_api.us_genesis import UsGenesis
+from .kia_hyundai_api.util import clean_dictionary_for_logging
 
 from .const import (
     CONF_BRAND,
@@ -290,7 +291,10 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
 
     async def async_step_kia_credentials(self, user_input: dict[str, Any] | None = None):
         """Handle Kia credentials input (with OTP)."""
-        _LOGGER.debug("Kia credentials step with input: %s", user_input)
+        _LOGGER.debug(
+            "Kia credentials step with input: %s",
+            clean_dictionary_for_logging(user_input),
+        )
 
         if user_input is None:
             return self._show_kia_credentials()
@@ -345,7 +349,11 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
         brand = self.data.get(CONF_BRAND, BRAND_HYUNDAI)
         brand_name = BRANDS.get(brand, "Hyundai")
 
-        _LOGGER.debug("%s credentials step with input: %s", brand_name, user_input)
+        _LOGGER.debug(
+            "%s credentials step with input: %s",
+            brand_name,
+            clean_dictionary_for_logging(user_input),
+        )
 
         default_username = self.data.get(CONF_USERNAME, "")
 
@@ -375,7 +383,7 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
                     client_session = async_get_clientsession(self.hass)
 
                     if brand == BRAND_HYUNDAI:
-                        _LOGGER.info("Creating UsHyundai connection for %s", username)
+                        _LOGGER.info("Creating UsHyundai connection for %s", brand_name)
                         self.api_connection = UsHyundai(
                             username=username,
                             password=password,
@@ -383,7 +391,7 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
                             client_session=client_session,
                         )
                     else:  # Genesis
-                        _LOGGER.info("Creating UsGenesis connection for %s", username)
+                        _LOGGER.info("Creating UsGenesis connection for %s", brand_name)
                         self.api_connection = UsGenesis(
                             username=username,
                             password=password,
@@ -462,7 +470,10 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
 
     async def async_step_otp_code(self, user_input: dict[str, Any] | None = None):
         """Handle OTP code input, including resend and switching SMS or email."""
-        _LOGGER.debug("OTP code step with input: %s", user_input)
+        _LOGGER.debug(
+            "OTP code step with input: %s",
+            clean_dictionary_for_logging(user_input),
+        )
 
         if self.otp_task is None or self.otp_task.done():
             return await self._kia_login_outcome()
@@ -608,8 +619,11 @@ class KiaUvoConfigFlowHandler(config_entries.ConfigFlow):
             self._abort_if_unique_id_configured()
 
             title = f"{brand_name}: {self.data[CONF_USERNAME]}"
-            _LOGGER.info("Creating config entry for %s with %d vehicles",
-                        title, len(vehicle_data))
+            _LOGGER.info(
+                "Creating config entry for %s with %d vehicles",
+                brand_name,
+                len(vehicle_data),
+            )
 
             return self.async_create_entry(
                 title=title,
