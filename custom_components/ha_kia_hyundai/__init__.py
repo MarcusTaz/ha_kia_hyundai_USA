@@ -31,6 +31,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .kia_hyundai_api import UsKia, AuthError
 from .kia_hyundai_api.us_hyundai import UsHyundai
 from .kia_hyundai_api.us_genesis import UsGenesis
+from .kia_hyundai_api.util import clean_dictionary_for_logging
 
 from .const import (
     CONF_BRAND,
@@ -296,8 +297,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
         minutes=config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
     )
 
-    _LOGGER.info("Setting up %s integration for account %s with %d vehicles",
-                 brand_name, username, len(vehicles_config))
+    _LOGGER.info(
+        "Setting up %s integration with %d vehicles",
+        brand_name,
+        len(vehicles_config),
+    )
 
     hass.data.setdefault(DOMAIN, {})
 
@@ -385,7 +389,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
             vehicle_model = vehicle_info.get("model", "Unknown")
 
             if not vehicle_id:
-                _LOGGER.warning("Skipping vehicle with no ID: %s", vehicle_info)
+                _LOGGER.warning(
+                    "Skipping vehicle with no ID: %s",
+                    clean_dictionary_for_logging(vehicle_info),
+                )
                 continue
 
             _LOGGER.info("Setting up vehicle: %s (%s)", vehicle_name, vehicle_model)

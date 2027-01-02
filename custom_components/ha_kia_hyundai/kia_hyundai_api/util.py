@@ -1,4 +1,6 @@
+import json
 import logging
+from collections.abc import Mapping
 
 from .const import SENSITIVE_FIELD_NAMES
 
@@ -10,25 +12,59 @@ _LOGGER = logging.getLogger(__name__)
 _SENSITIVE_FIELD_NAMES_LOWER = frozenset(name.lower() for name in SENSITIVE_FIELD_NAMES)
 
 
-def clean_dictionary_for_logging(dictionary: dict[str, any]) -> dict[str, any]:
+def clean_dictionary_for_logging(dictionary: Mapping | None) -> dict[str, any]:
+    if not dictionary:
+        return {}
+    if not isinstance(dictionary, dict):
+        dictionary = dict(dictionary)
     mutable_dictionary = dictionary.copy()
     for key in dictionary:
-        if key.lower() in _SENSITIVE_FIELD_NAMES_LOWER:
+        if str(key).lower() in _SENSITIVE_FIELD_NAMES_LOWER:
             mutable_dictionary[key] = "***"
-        if type(mutable_dictionary[key]) is dict:
+        elif isinstance(mutable_dictionary[key], Mapping):
             mutable_dictionary[key] = clean_dictionary_for_logging(
-                mutable_dictionary[key].copy()
+                mutable_dictionary[key]
             )
-        if type(mutable_dictionary[key]) is list:
+        elif isinstance(mutable_dictionary[key], list):
             new_array = []
             for item in mutable_dictionary[key]:
-                if type(item) is dict:
-                    new_array.append(clean_dictionary_for_logging(item.copy()))
+                if isinstance(item, Mapping):
+                    new_array.append(clean_dictionary_for_logging(item))
                 else:
                     new_array.append(item)
             mutable_dictionary[key] = new_array
 
     return mutable_dictionary
+
+
+def clean_response_text_for_logging(response_text: str | None) -> dict[str, any] | list | str:
+    """Mask a raw response body. A body that is not JSON is left out."""
+    if response_text is None:
+        return "<0 characters, not JSON>"
+    try:
+        body = json.loads(response_text)
+    except (TypeError, ValueError):
+        body = None
+    if isinstance(body, dict):
+        return clean_dictionary_for_logging(body)
+    if isinstance(body, list):
+        return [
+            clean_dictionary_for_logging(item) if isinstance(item, Mapping) else item
+            for item in body
+        ]
+    return f"<{len(response_text)} characters, not JSON>"
+
+
+def clean_url_for_logging(url: str) -> str:
+    """Mask the account username that BlueLink puts in enrollment URLs."""
+    marker = "/enrollment/details/"
+    if marker not in url:
+        return url
+    prefix, _, rest = url.partition(marker)
+    username, slash, remainder = rest.partition("/")
+    if not username:
+        return url
+    return f"{prefix}{marker}***{slash}{remainder}"
 
 
 # BlueLink seat code -> Kia (heatVentType, heatVentLevel)

@@ -34,6 +34,8 @@ from .const import (
     SeatSettings,
 )
 from .util import (
+    clean_dictionary_for_logging,
+    clean_response_text_for_logging,
     ev_status_from_bluelink,
     extra_status_from_bluelink,
     seat_status_from_bluelink,
@@ -349,7 +351,7 @@ class UsHyundai:
                 return response.headers[key]
         _LOGGER.warning(
             "Hyundai command response did not include a transaction ID: %s",
-            dict(response.headers),
+            clean_dictionary_for_logging(response.headers),
         )
         return None
 
@@ -368,7 +370,7 @@ class UsHyundai:
     async def login(self):
         """Login to Hyundai BlueLink with username/password (PIN used for commands)."""
         _LOGGER.info("========== HYUNDAI LOGIN START ==========")
-        _LOGGER.info("Hyundai login attempt for user: %s", self.username)
+        _LOGGER.info("Hyundai login attempt for brand: Hyundai")
         _LOGGER.info("Using API host: %s", HYUNDAI_API_URL_HOST)
         _LOGGER.info("Login URL: %s", HYUNDAI_LOGIN_API_BASE + "oauth/token")
 
@@ -423,7 +425,7 @@ class UsHyundai:
 
         # Login failed
         _LOGGER.error("========== HYUNDAI LOGIN FAILED ==========")
-        _LOGGER.error("Response: %s", response_json)
+        _LOGGER.error("Response: %s", clean_dictionary_for_logging(response_json))
 
         error_msg = response_json.get("errorMessage", response_json.get("message", "Unknown error"))
 
@@ -446,7 +448,10 @@ class UsHyundai:
         )
 
         response_json = await response.json()
-        _LOGGER.debug("Hyundai get_vehicles response: %s", response_json)
+        _LOGGER.debug(
+            "Hyundai get_vehicles response: %s",
+            clean_dictionary_for_logging(response_json),
+        )
 
         self.vehicles = []
         for entry in response_json.get("enrolledVehicleDetails", []):
@@ -497,7 +502,10 @@ class UsHyundai:
             headers=headers,
         )
         response_json = await response.json()
-        _LOGGER.debug("Hyundai vehicle status response: %s", response_json)
+        _LOGGER.debug(
+            "Hyundai vehicle status response: %s",
+            clean_dictionary_for_logging(response_json),
+        )
 
         # Get vehicle details for additional info
         details_url = HYUNDAI_API_URL_BASE + "enrollment/details/" + self.username
@@ -706,7 +714,7 @@ class UsHyundai:
 
         url = HYUNDAI_API_URL_BASE + "rcs/rdo/off"
         _LOGGER.debug("Hyundai lock URL: %s", url)
-        _LOGGER.debug("Hyundai lock headers: %s", {k: v for k, v in headers.items() if k.lower() not in ['accesstoken', 'bluelinkservicepin']})
+        _LOGGER.debug("Hyundai lock headers: %s", clean_dictionary_for_logging(headers))
 
         # BlueLink API expects empty body for lock/unlock
         response = await self._post_request_with_logging_and_errors_raised(
@@ -714,7 +722,10 @@ class UsHyundai:
             json_body={},
             headers=headers,
         )
-        _LOGGER.debug("Hyundai lock response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai lock response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("lock", response)
 
     async def unlock(self, vehicle_id: str):
@@ -727,7 +738,7 @@ class UsHyundai:
 
         url = HYUNDAI_API_URL_BASE + "rcs/rdo/on"
         _LOGGER.debug("Hyundai unlock URL: %s", url)
-        _LOGGER.debug("Hyundai unlock headers: %s", {k: v for k, v in headers.items() if k.lower() not in ['accesstoken', 'bluelinkservicepin']})
+        _LOGGER.debug("Hyundai unlock headers: %s", clean_dictionary_for_logging(headers))
 
         # BlueLink API expects empty body for lock/unlock
         response = await self._post_request_with_logging_and_errors_raised(
@@ -735,7 +746,10 @@ class UsHyundai:
             json_body={},
             headers=headers,
         )
-        _LOGGER.debug("Hyundai unlock response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai unlock response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("unlock", response)
 
     async def start_climate(
@@ -814,14 +828,20 @@ class UsHyundai:
                 "vin": vehicle.get("vin"),
             }
 
-        _LOGGER.debug("Hyundai start_climate data: %s", data)
+        _LOGGER.debug(
+            "Hyundai start_climate data: %s",
+            clean_dictionary_for_logging(data),
+        )
 
         response = await self._post_request_with_logging_and_errors_raised(
             url=url,
             json_body=data,
             headers=headers,
         )
-        _LOGGER.debug("Hyundai start_climate response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai start_climate response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("start_climate", response)
 
     async def stop_climate(self, vehicle_id: str):
@@ -843,7 +863,10 @@ class UsHyundai:
             json_body={},
             headers=headers,
         )
-        _LOGGER.debug("Hyundai stop_climate response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai stop_climate response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("stop_climate", response)
 
     async def start_charge(self, vehicle_id: str):
@@ -863,7 +886,10 @@ class UsHyundai:
             json_body={},
             headers=headers,
         )
-        _LOGGER.debug("Hyundai start_charge response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai start_charge response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("start_charge", response)
 
     async def stop_charge(self, vehicle_id: str):
@@ -883,7 +909,10 @@ class UsHyundai:
             json_body={},
             headers=headers,
         )
-        _LOGGER.debug("Hyundai stop_charge response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai stop_charge response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("stop_charge", response)
 
     async def set_charge_limits(
@@ -915,7 +944,10 @@ class UsHyundai:
             json_body=data,
             headers=headers,
         )
-        _LOGGER.debug("Hyundai set_charge_limits response: %s", await response.text())
+        _LOGGER.debug(
+            "Hyundai set_charge_limits response: %s",
+            clean_response_text_for_logging(await response.text()),
+        )
         self._set_last_action_from_response("set_charge_limits", response)
 
     async def check_last_action_finished(self, vehicle_id: str) -> bool:
