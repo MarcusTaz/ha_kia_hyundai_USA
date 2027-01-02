@@ -10,7 +10,7 @@ from .errors import (
     HATARemoteVehicleStatusError,
     PINLockedError,
 )
-from .util import clean_dictionary_for_logging
+from .util import clean_dictionary_for_logging, clean_response_text_for_logging
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -96,8 +96,8 @@ def request_with_logging(func):
             # API returned non-JSON (likely HTML error page or session expired)
             response_text = await response.text()
             _LOGGER.warning(
-                f"API returned non-JSON response (Content-Type: {content_type}). "
-                f"First 500 chars: {response_text[:500]}"
+                f"API returned non-JSON response (HTTP {response.status}, Content-Type: {content_type}). "
+                f"Response: {clean_response_text_for_logging(response_text)}"
             )
             # Treat this as an auth error to trigger session refresh
             raise AuthError(f"API returned non-JSON response (Content-Type: {content_type})")
@@ -136,11 +136,17 @@ def request_with_logging(func):
         except ContentTypeError as e:
             # This shouldn't happen now due to the check above, but handle it anyway
             response_text = await response.text()
-            _LOGGER.warning(f"ContentTypeError parsing response: {e}. Text: {response_text[:500]}")
+            _LOGGER.warning(
+                f"ContentTypeError parsing response: {e} (HTTP {response.status}, Content-Type: {content_type}). "
+                f"Response: {clean_response_text_for_logging(response_text)}"
+            )
             raise AuthError(f"API returned invalid response: {e}")
         except (RuntimeError, KeyError, TypeError) as e:
             response_text = await response.text()
-            _LOGGER.debug(f"error: unknown error response {e}, text: {response_text[:500]}")
+            _LOGGER.debug(
+                f"error: unknown error response {e} (HTTP {response.status}, Content-Type: {content_type}), "
+                f"response: {clean_response_text_for_logging(response_text)}"
+            )
             raise ClientError(f"unknown error response: {e}")
     return request_with_logging_wrapper
 

@@ -26,6 +26,7 @@ from aiohttp import ClientSession, ClientResponse
 
 from .errors import AuthError, ActionAlreadyInProgressError
 from .const import API_URL_BASE, API_URL_HOST, SeatSettings
+from .util import clean_dictionary_for_logging, clean_response_text_for_logging
 from .util_http import request_with_logging, request_with_active_session
 
 _LOGGER = logging.getLogger(__name__)
@@ -237,7 +238,7 @@ class UsKia:
                 use_otp_headers=True,
             )
         )
-        _LOGGER.debug(f"Send OTP Response {await response.text()}")
+        _LOGGER.debug(f"Send OTP Response {clean_response_text_for_logging(await response.text())}")
         return await response.json()
 
     async def _verify_otp(self, otp_code: str) -> tuple[str, str]:
@@ -261,7 +262,7 @@ class UsKia:
         )
 
         response_text = await response.text()
-        _LOGGER.debug(f"Verify OTP Response {response_text}")
+        _LOGGER.debug(f"Verify OTP Response {clean_response_text_for_logging(response_text)}")
         response_json = await response.json()
 
         if response_json["status"]["statusCode"] != 0:
@@ -274,7 +275,7 @@ class UsKia:
 
         if not session_id or not refresh_token:
             raise AuthError(
-                f"No session_id or rmtoken in OTP verification response. Headers: {response.headers}"
+                f"No session_id or rmtoken in OTP verification response. Headers: {clean_dictionary_for_logging(response.headers)}"
             )
 
         return session_id, refresh_token
@@ -303,7 +304,7 @@ class UsKia:
             ssl=await self.get_ssl_context()
         )
 
-        response_text = await response.text()
+        response_text = clean_response_text_for_logging(await response.text())
         _LOGGER.debug(f"Complete Login Response {response_text}")
 
         final_sid = response.headers.get("sid")
@@ -335,14 +336,14 @@ class UsKia:
             )
         )
 
-        response_text = await response.text()
+        response_text = clean_response_text_for_logging(await response.text())
         _LOGGER.debug(f"Complete Login Response {response_text}")
 
         self.session_id = response.headers.get("sid")
-        _LOGGER.debug(f"Session ID {self.session_id}")
+        _LOGGER.debug(f"Session ID returned: {self.session_id is not None}")
 
         if self.session_id:
-            _LOGGER.debug(f"got session id {self.session_id}")
+            _LOGGER.debug("got session id")
             return
 
         response_json = await response.json()
@@ -365,7 +366,7 @@ class UsKia:
                     "email": payload.get("email", 'N/A'),
                     "phone": payload.get("phone", 'N/A'),
                 }
-                _LOGGER.debug(f"OTP callback stage choice args: {ctx_choice}")
+                _LOGGER.debug(f"OTP callback stage choice args: {clean_dictionary_for_logging(ctx_choice)}")
                 callback_response = await self.otp_callback(ctx_choice)
                 _LOGGER.debug(f"OTP callback response {callback_response}")
 
@@ -381,7 +382,7 @@ class UsKia:
                         "otpKey": self.otp_key,
                         "xid": self.otp_xid,
                     }
-                    _LOGGER.debug(f"OTP callback stage input args: {ctx_code}")
+                    _LOGGER.debug(f"OTP callback stage input args: {clean_dictionary_for_logging(ctx_code)}")
                     otp_callback_response = await self.otp_callback(ctx_code)
 
                     resend = otp_callback_response.get("resend")
@@ -419,7 +420,7 @@ class UsKia:
                 self.notify_type = None
 
         raise AuthError(
-            f"No session id returned in login. Response: {response_text} headers {response.headers}"
+            f"No session id returned in login. Response: {response_text} headers {clean_dictionary_for_logging(response.headers)}"
         )
 
     @request_with_active_session
@@ -452,7 +453,7 @@ class UsKia:
         """Get cached vehicle status"""
         url = API_URL_BASE + "cmm/gvi"
         vehicle_key = await self.find_vehicle_key(vehicle_id=vehicle_id)
-        _LOGGER.debug("Getting cached status for vehicle_id=%s, vehicle_key=%s", vehicle_id, vehicle_key)
+        _LOGGER.debug("Getting cached status for vehicle_id=%s", vehicle_id)
         # Payload format: Use US API values for climate support
         # seatHeatCoolOption and vehicleFeature must be "1" to get climate data
         body = {

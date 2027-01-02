@@ -9,6 +9,7 @@ SENSITIVE_FIELD_NAMES = [
     "vin",
     "sid",
     "vinkey",
+    "vehicleKey",
     "lat",
     "lon",
     "blueLinkServicePin",
@@ -17,6 +18,12 @@ SENSITIVE_FIELD_NAMES = [
     "refresh_token",
     "rmtoken",
     "otpkey",
+    "set-cookie",
+    "otp",
+    "otp_code",
+    "pin",
+    "email",
+    "phone",
 ]
 
 # Kia USA API (iOS app headers)
