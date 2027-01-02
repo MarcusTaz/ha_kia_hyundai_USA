@@ -1,3 +1,4 @@
+import json
 import logging
 
 from .const import SENSITIVE_FIELD_NAMES
@@ -29,6 +30,17 @@ def clean_dictionary_for_logging(dictionary: dict[str, any]) -> dict[str, any]:
             mutable_dictionary[key] = new_array
 
     return mutable_dictionary
+
+
+def clean_response_text_for_logging(response_text: str) -> dict[str, any] | str:
+    """Mask a raw response body. A body that is not a JSON object is left out."""
+    try:
+        body = json.loads(response_text)
+    except (TypeError, ValueError):
+        body = None
+    if not isinstance(body, dict):
+        return f"<{len(response_text or '')} characters, not a JSON object>"
+    return clean_dictionary_for_logging(body)
 
 
 # BlueLink seat code -> Kia (heatVentType, heatVentLevel)

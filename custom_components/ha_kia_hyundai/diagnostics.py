@@ -18,6 +18,8 @@ TO_REDACT = {
     CONF_DEVICE_ID,
     CONF_UNIQUE_ID,
     "vehicle_identifier",
+    # The entry title is the account email.
+    "title",
 }
 TO_REDACT_MAPPED = {
     "identifier",
@@ -30,6 +32,7 @@ TO_REDACT_MAPPED = {
 TO_REDACT_RAW = {
     "vehicle_identifier",
     "vinKey",
+    "vehicleKey",
     "vin",
     "meid",
     "mdn",
@@ -52,7 +55,9 @@ async def async_get_config_entry_diagnostics(
     coordinators = get_all_coordinators(hass)
 
     data = {
-        "entry": async_redact_data(config_entry.as_dict(), TO_REDACT),
+        "entry": async_redact_data(
+            config_entry.as_dict(), TO_REDACT | TO_REDACT_MAPPED
+        ),
         "vehicles": {},
     }
 
@@ -88,6 +93,8 @@ async def async_get_config_entry_diagnostics(
                     state_dict.pop("entity_id", None)
                     # The context doesn't provide useful information in this case.
                     state_dict.pop("context", None)
+                    # The device tracker's attributes hold the car's location.
+                    state_dict = async_redact_data(state_dict, TO_REDACT_MAPPED)
 
                 vehicle_data["device"]["entities"][entity_entry.entity_id] = {
                     **async_redact_data(
